@@ -76,6 +76,7 @@ nav.tabs button.on b{color:var(--acc2)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:600;font-size:14px;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn#bSim{background:var(--star);border-color:var(--star);color:#140c10}
 .btn.done{background:var(--ink);color:var(--bg)}
 .sec{margin-top:18px}
 .sec h4{margin:0 0 8px;font-size:13px;text-transform:none;color:var(--mute);font-weight:600}
@@ -293,6 +294,7 @@ async function openD(t,id){
       <div class="acts">
         <button class="btn ${inW?'done':'pri'}" id="bW">${inW?'✓ Listemde':'+ Listeme ekle'}</button>
         <button class="btn ${inS?'done':''}" id="bS">${inS?'✓ İzledim':'İzledim'}</button>
+        <button class="btn pri" id="bSim">≈ Benzerleri</button>
         ${tr?`<a class="btn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${esc(tr.key)}">▶ Fragman</a>`:''}
         ${imdb?`<a class="btn" target="_blank" rel="noopener" href="https://www.imdb.com/title/${esc(imdb)}/">IMDb</a>`:''}
         <a class="btn" target="_blank" rel="noopener" href="https://www.justwatch.com/tr/arama?q=${encodeURIComponent(title)}">JustWatch</a>
@@ -301,9 +303,10 @@ async function openD(t,id){
       ${wpH}
       ${dir?`<div class="sec"><h4>${t==='movie'?'Yönetmen':'Yaratıcı'}</h4><div class="ov">${dir}</div></div>`:''}
       ${cast?`<div class="sec"><h4>Oyuncular</h4><div class="ov">${cast}</div></div>`:''}
-      <div class="sec"><h4>Bunu sevdiysen</h4><div class="cards" id="simBox"><p class="msg" style="grid-column:1/-1">Benzerleri aranıyor…</p></div></div>
+      <div class="sec" id="simSec"><h4>Bunu sevdiysen</h4><div class="cards" id="simBox"><p class="msg" style="grid-column:1/-1">Benzerleri aranıyor…</p></div></div>
     </div>`;
     similar(t,id,d);
+    $('#bSim').onclick=()=>$('#simSec').scrollIntoView({behavior:'smooth',block:'start'});
     $('#bW').onclick=()=>{toggle('watch',item);openD(t,id)};
     $('#bS').onclick=()=>{toggle('seen',item);if(inList('seen',t,id))lists.watch=lists.watch.filter(x=>x.k!==item.k),sv('lists',lists);openD(t,id)};
   }catch(e){$('#sh').innerHTML='<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yüklenemedi.</p>'}
