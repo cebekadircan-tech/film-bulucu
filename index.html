@@ -135,6 +135,8 @@ nav.tabs button.on b{color:var(--acc2)}
   <div class="chips" id="presets"></div>
   <button class="lucky" id="lucky">Şansıma bir tane seç<small>Filtrelerine uyan, izlemediğin rastgele bir yapım</small></button>
 
+  <div id="mine"></div>
+
   <details class="f" id="fPanel">
     <summary>Filtreler</summary>
     <div class="l" style="margin-bottom:6px">Türler <span id="gCount"></span></div>
@@ -267,12 +269,12 @@ const PRESETS=[
   {id:'rom',n:'Romantik',movie:{g:'10749'},tv:{g:'18',kw:'9840'}}
 ];
 
-function card(it,t){
+function card(it,t,why){
   const type=it.media_type||t;if(type==='person')return'';
   const title=it.title||it.name||'';const y=(it.release_date||it.first_air_date||'').slice(0,4);
   const r=it.vote_average?it.vote_average.toFixed(1):'';
   const seen=inList('seen',type,it.id),w=inList('watch',type,it.id);
-  return `<button class="card" data-id="${+it.id}" data-t="${type==='tv'?'tv':'movie'}"><div class="p">${it.poster_path?`<img loading="lazy" src="${IMG}w342${esc(it.poster_path)}" alt="">`:`<div class="np">${esc(title)}</div>`}${r?`<span class="rt">★ ${r}</span>`:''}${seen?'<span class="badge">İzlendi</span>':w?'<span class="badge">Listede</span>':''}</div><div class="t">${esc(title)}</div><div class="m">${y}${t==='all'||it.media_type?(y?' · ':'')+(type==='tv'?'Dizi':'Film'):''}</div></button>`;
+  return `<button class="card" data-id="${+it.id}" data-t="${type==='tv'?'tv':'movie'}"><div class="p">${it.poster_path?`<img loading="lazy" src="${IMG}w342${esc(it.poster_path)}" alt="">`:`<div class="np">${esc(title)}</div>`}${r?`<span class="rt">★ ${r}</span>`:''}${seen?'<span class="badge">İzlendi</span>':w?'<span class="badge">Listede</span>':''}</div><div class="t">${esc(title)}</div>${why?`<div class="m" style="color:var(--acc2)">♥ ${esc(why)}</div>`:''}<div class="m">${y}${t==='all'||it.media_type?(y?' · ':'')+(type==='tv'?'Dizi':'Film'):''}</div></button>`;
 }
 
 function discParams(page){
@@ -450,6 +452,36 @@ function duoResult(){
   <button class="lucky" id="duoR">Yeni tur<small>Yeni 20 kart</small></button>`;
   $('#duoR').onclick=()=>{D.deck=null;duoStart()};
 }
+/* BANA ÖZEL */
+let mineAll=[];
+async function loadMine(force){
+  const box=$('#mine');
+  const W={follow:3,watch:2,seen:1.5};
+  const seeds=[];const sk=new Set();
+  for(const l of['follow','watch','seen'])for(const x of lists[l]){if(!sk.has(x.k)&&seeds.length<10){sk.add(x.k);seeds.push({...x,w:W[l]})}}
+  if(!seeds.length){box.innerHTML=`<div class="bar"><h2>Sana özel</h2></div><div class="empty">Beğendiğin birkaç yapımı açıp <b>İzledim</b>, <b>Listeme ekle</b> ya da <b>Takip et</b> ile işaretle. Burada sana özel öneriler çıksın.</div>`;return}
+  const sig=seeds.map(x=>x.k).join(',')+'|'+lists.seen.length;
+  const c=ld('mine',null);
+  if(!force&&c&&c.sig===sig&&Date.now()-c.at<12*36e5){mineAll=c.items;return drawMine()}
+  if(!mineAll.length)box.innerHTML=`<div class="bar"><h2>Sana özel</h2></div><p class="msg">Öneriler hazırlanıyor…</p>`;
+  const all=new Set(['watch','seen','follow'].flatMap(l=>lists[l].map(x=>x.k)));
+  const sc=new Map();
+  const rs=await Promise.all(seeds.map(sd=>api(`/${sd.t}/${sd.id}/recommendations`).then(d=>({sd,r:d.results})).catch(()=>({sd,r:[]}))));
+  for(const{sd,r}of rs)r.forEach((x,i)=>{
+    const t=x.media_type==='tv'||(!x.media_type&&sd.t==='tv')?'tv':'movie',k=key(t,x.id);
+    if(all.has(k)||!x.poster_path||(x.vote_count||0)<30)return;
+    const o=sc.get(k)||{x:{...x,media_type:t},s:0,why:[]};o.s+=sd.w*(1-i/30);if(!o.why.includes(sd.title))o.why.push(sd.title);sc.set(k,o)});
+  for(const o of sc.values())o.s+=o.why.length*1.5+(o.x.vote_average||0)/5;
+  mineAll=[...sc.values()].sort((a,b)=>b.s-a.s).slice(0,40).map(o=>({x:o.x,why:o.why.slice(0,2).join(', ')}));
+  sv('mine',{sig,at:Date.now(),items:mineAll});drawMine();
+}
+function drawMine(){
+  const box=$('#mine');const v=mineAll.filter(o=>!inList('seen',o.x.media_type,o.x.id)&&!inList('watch',o.x.media_type,o.x.id));
+  if(!v.length){box.innerHTML='';return}
+  box.innerHTML=`<div class="bar"><h2>Sana özel</h2><button class="chip" id="mineAll">Tümü (${v.length})</button></div>
+  <div class="hs">${v.slice(0,12).map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div>`;
+  $('#mineAll').onclick=()=>{$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>Sana özel</h3><p class="meta">İşaretlediğin yapımlara göre. ♥ satırı neden önerildiğini gösterir.</p><div class="cards" style="margin-top:14px">${v.map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div></div>`;$('#sheet').classList.add('open');$('#sh').scrollTop=0};
+}
 let dirty=false;
 function toggle(l,item){
   dirty=true;
@@ -534,7 +566,7 @@ function syncUI(){
 document.addEventListener('click',e=>{
   const c=e.target.closest('.card');if(c){openD(c.dataset.t,+c.dataset.id);return}
   const fi=e.target.closest('.fi');if(fi){openD('tv',+fi.dataset.fid);return}
-  if(e.target.closest('[data-close]')||e.target.id==='sheet'){$('#sheet').classList.remove('open');if(dirty){dirty=false;checkNew();if(cur==='liste')renderL();if(cur==='kesfet')loadK(true)}return}
+  if(e.target.closest('[data-close]')||e.target.id==='sheet'){$('#sheet').classList.remove('open');if(dirty){dirty=false;checkNew();loadMine();if(cur==='liste')renderL();if(cur==='kesfet')loadK(true)}return}
 });
 $('#typeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.type=b.dataset.t;S.genres=[];saveF();syncUI();loadGenres();loadK(true)};
 $('#presets').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;S.preset=b.dataset.pr;S.genres=[];document.querySelectorAll('#genres .chip').forEach(c=>c.classList.remove('on'));updG();saveF();renderPresets();loadK(true)};
@@ -603,7 +635,7 @@ $('#shareL').onclick=async e=>{
   $('#cpL').onclick=async ev=>{try{await navigator.clipboard.writeText(url);ev.target.textContent='✓ Kopyalandı'}catch(err){ev.target.textContent=url}};
 };
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-syncUI();loadGenres();loadProv();loadK(true);checkNew();incoming();
+syncUI();loadGenres();loadProv();loadK(true);loadMine();checkNew();incoming();
 }
 </script>
 </body>
