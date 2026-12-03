@@ -269,7 +269,7 @@ function alertBox(t){$('#sh').innerHTML=`<button class="x" data-close>×</button
 async function openD(t,id){
   $('#sh').innerHTML='<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
   try{
-    const d=await api(`/${t}/${id}`,{append_to_response:'watch/providers,credits,videos,recommendations,external_ids',include_video_language:'tr,en,null'});
+    const d=await api(`/${t}/${id}`,{append_to_response:'watch/providers,credits,videos,recommendations,similar,keywords,external_ids',include_video_language:'tr,en,null'});
     let ov=d.overview;if(!ov){try{ov=(await api(`/${t}/${id}`,{language:'en-US'})).overview}catch(e){}}
     const title=d.title||d.name,y=(d.release_date||d.first_air_date||'').slice(0,4);
     const rt=t==='movie'?(d.runtime?Math.floor(d.runtime/60)+' sa '+d.runtime%60+' dk':''):((d.number_of_seasons?d.number_of_seasons+' sezon':'')+(d.episode_run_time?.[0]?' · bölüm '+d.episode_run_time[0]+' dk':''));
@@ -282,7 +282,6 @@ async function openD(t,id){
     const imdb=d.external_ids?.imdb_id||d.imdb_id;
     const cast=(d.credits?.cast||[]).slice(0,8).map(c=>esc(c.name)).join(', ');
     const dir=t==='movie'?(d.credits?.crew||[]).filter(c=>c.job==='Director').map(c=>esc(c.name)).join(', '):(d.created_by||[]).map(c=>esc(c.name)).join(', ');
-    const rec=(d.recommendations?.results||[]).slice(0,14);
     const item={k:key(t,id),id,t,title,poster:d.poster_path,y,r:d.vote_average};
     const inW=inList('watch',t,id),inS=inList('seen',t,id);
     $('#sh').innerHTML=`<button class="x" data-close>×</button>
@@ -302,11 +301,31 @@ async function openD(t,id){
       ${wpH}
       ${dir?`<div class="sec"><h4>${t==='movie'?'Yönetmen':'Yaratıcı'}</h4><div class="ov">${dir}</div></div>`:''}
       ${cast?`<div class="sec"><h4>Oyuncular</h4><div class="ov">${cast}</div></div>`:''}
-      ${rec.length?`<div class="sec"><h4>Bunu sevdiysen</h4><div class="hs">${rec.map(x=>card(x,t)).join('')}</div></div>`:''}
+      <div class="sec"><h4>Bunu sevdiysen</h4><div class="cards" id="simBox"><p class="msg" style="grid-column:1/-1">Benzerleri aranıyor…</p></div></div>
     </div>`;
+    similar(t,id,d);
     $('#bW').onclick=()=>{toggle('watch',item);openD(t,id)};
     $('#bS').onclick=()=>{toggle('seen',item);if(inList('seen',t,id))lists.watch=lists.watch.filter(x=>x.k!==item.k),sv('lists',lists);openD(t,id)};
   }catch(e){$('#sh').innerHTML='<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yüklenemedi.</p>'}
+}
+async function similar(t,id,d){
+  const sc=new Map();
+  const add=(arr,w)=>arr.forEach((x,i)=>{if(x.id===id||!x.poster_path)return;const o=sc.get(x.id)||{x,s:0};o.s+=w*(1-i/40);sc.set(x.id,o)});
+  add(d.recommendations?.results||[],3);add(d.similar?.results||[],1.5);
+  const kws=(d.keywords?.keywords||d.keywords?.results||[]).slice(0,10).map(k=>k.id);
+  const gs=(d.genres||[]).map(g=>g.id);
+  try{
+    if(kws.length){
+      const p={sort_by:'popularity.desc','vote_count.gte':50,'vote_average.gte':6,with_keywords:kws.join('|'),include_adult:'false'};
+      if(gs.length)p.with_genres=gs.join('|');
+      const [a,b]=await Promise.all([api('/discover/'+t,p),api('/discover/'+t,{...p,page:2})]);
+      add([...a.results,...b.results],2.5);
+    }
+  }catch(e){}
+  if(gs.length)for(const o of sc.values()){const og=o.x.genre_ids||[];o.s+=og.filter(g=>gs.includes(g)).length*0.6;o.s+=(o.x.vote_average||0)/10}
+  const out=[...sc.values()].sort((a,b)=>b.s-a.s).map(o=>o.x).filter(x=>!(S.hideW&&inList('seen',t,x.id))).slice(0,24);
+  const box=document.getElementById('simBox');if(!box)return;
+  box.innerHTML=out.length?out.map(x=>card(x,t)).join(''):'<p class="msg" style="grid-column:1/-1">Benzer yapım bulunamadı.</p>';
 }
 let dirty=false;
 function toggle(l,item){
