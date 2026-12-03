@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#140c10">
 <title>Film Dizi Bulucu</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -190,7 +194,8 @@ nav.tabs button.on b{color:var(--acc2)}
     <button data-l="watch" class="on">İzlenecekler</button><button data-l="seen">İzlediklerim</button><button data-l="follow">🔔 Takip</button>
   </div>
   <div class="cards" id="lCards" style="margin-top:14px"></div>
-  <p class="note">Listen bu telefonun tarayıcısında saklanır.</p>
+  <button class="more" id="shareL">📤 Listemi paylaş</button>
+  <p class="note">Listen bu telefonda saklanır; siteyi kapatıp açınca silinmez.</p>
 </section>
 
 <p class="note">Veriler TMDB'den, platform bilgisi JustWatch'tan gelir. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
@@ -408,7 +413,14 @@ async function duoLoad(){
 }
 function duoCard(){
   if(D.i>=D.deck.length){
-    if(D.p===0){D.p=1;D.i=0;$('#duo').innerHTML=`<div class="msg"><p style="font-size:18px;color:var(--ink)"><b>${esc(D.names[0])}</b> bitirdi.</p><p>Telefonu <b>${esc(D.names[1])}</b>'e ver. Seçimleri görmeden kaydırsın.</p></div><button class="lucky" id="duoN">${esc(D.names[1])} başlasın</button>`;$('#duoN').onclick=duoCard;return}
+    if(D.p===0){D.p=1;D.i=0;
+      const url=location.origin+location.pathname+'?duo='+encodeURIComponent([D.t,D.deck.map(x=>x.id).join('-'),D.v[0].map(b=>b?1:0).join(''),D.names[0]].join('.'));
+      const txt=`${D.names[0]} 20 film/dizi seçti. Sıra sende, ikimize ne çıkacak bakalım 🎬 `;
+      $('#duo').innerHTML=`<div class="msg"><p style="font-size:18px;color:var(--ink)"><b>${esc(D.names[0])}</b> bitirdi.</p><p>Aynı telefondaysanız telefonu <b>${esc(D.names[1])}</b>'e ver. Uzaktaysa linki gönder; seçimlerini görmeden kaydırır, sonuç onun ekranında çıkar.</p></div>
+      <button class="lucky" id="duoN">${esc(D.names[1])} bu telefonda başlasın</button>
+      <a class="btn" style="width:100%;justify-content:center;margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt+url)}">💬 WhatsApp ile gönder</a>
+      <button class="btn" style="width:100%;justify-content:center;margin-top:8px" id="duoC">🔗 Linki kopyala</button>`;
+      $('#duoN').onclick=duoCard;$('#duoC').onclick=async e=>{try{await navigator.clipboard.writeText(txt+url);e.target.textContent='✓ Kopyalandı'}catch(err){e.target.textContent=url}};return}
     return duoResult();
   }
   const x=D.deck[D.i],title=x.title||x.name,y=(x.release_date||x.first_air_date||'').slice(0,4);
@@ -429,6 +441,7 @@ function duoResult(){
   $('#duo').innerHTML=`<div class="bar"><h2>${both.length?both.length+' eşleşme!':'Eşleşme yok'}</h2></div>
   ${both.length?`<p class="sub" style="margin:0 0 10px">İkinizin de "izlerim" dedikleri. En yüksek puanlısı en başta.</p><div class="cards">${both.map(x=>card(x,D.t)).join('')}</div>`:'<p class="sub">Bu tur ortak bir şey çıkmadı. Bir tur daha deneyin.</p>'}
   ${one.length?`<div class="sec"><h4>Sadece birinizin beğendikleri</h4><div class="hs">${one.map(x=>card(x,D.t)).join('')}</div></div>`:''}
+  ${D.remote?`<a class="btn" style="width:100%;justify-content:center;margin:8px 0" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('İkimize ne sonucu 🎬 '+(both.length?'Eşleşenler: '+both.map(x=>x.title||x.name).join(', '):'Bu tur eşleşme çıkmadı.'))}">💬 Sonucu WhatsApp ile gönder</a>`:''}
   <button class="lucky" id="duoR">Yeni tur<small>Yeni 20 kart</small></button>`;
   $('#duoR').onclick=()=>{D.deck=null;duoStart()};
 }
@@ -544,7 +557,44 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=b.dat
   scrollTo(0,0)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#sheet').classList.remove('open')});
 
-syncUI();loadGenres();loadProv();loadK(true);checkNew();
+const getD=async(t,id)=>{try{const d=await api(`/${t}/${id}`);return d}catch(e){return null}};
+async function incoming(){
+  const q=new URLSearchParams(location.search);const duo=q.get('duo'),li=q.get('liste');
+  if(!duo&&!li)return;
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  if(duo){
+    const[t,ids,votes,...nm]=duo.split('.');const name=nm.join('.')||'Arkadaşın';
+    document.querySelector('#tabs [data-v=ikimiz]').click();
+    $('#duo').innerHTML='<p class="msg">Kartlar hazırlanıyor…</p>';
+    const tt=t==='tv'?'tv':'movie',idl=ids.split('-').map(Number).filter(Boolean).slice(0,30);
+    const items=await Promise.all(idl.map(id=>getD(tt,id)));
+    D.deck=[];D.v=[[],[]];items.forEach((d,i)=>{if(d){D.deck.push({...d,genre_ids:(d.genres||[]).map(g=>g.id)});D.v[0].push(votes[i]==='1')}});
+    D.t=tt;D.p=1;D.i=0;D.remote=true;const me=ld('names',['',''])[1];
+    $('#duo').innerHTML=`<div class="msg"><p style="font-size:18px;color:var(--ink)"><b>${esc(name)}</b> sana ${D.deck.length} ${tt==='tv'?'dizi':'film'} gönderdi.</p><p>Onun seçimlerini görmeden kaydır: beğendiğini sağa ♥, beğenmediğini sola ✕. Sonunda ikinizin de beğendikleri çıkacak.</p></div>
+    <label class="l" style="margin:10px 0">Adın<input type="search" id="n2r" value="${esc(me&&me!=='2. kişi'?me:'')}"></label>
+    <button class="lucky" id="duoN">Başla</button>`;
+    $('#duoN').onclick=()=>{D.names=[name,$('#n2r').value.trim()||'Ben'];duoCard()};
+  }
+  if(li){
+    const name=q.get('n')||'Arkadaşın';
+    const ks=li.split(',').slice(0,60).map(k=>k.split(':')).filter(a=>a.length===2);
+    $('#sh').innerHTML='<button class="x" data-close>×</button><p class="msg" style="padding:80px">Liste yükleniyor…</p>';$('#sheet').classList.add('open');
+    const items=(await Promise.all(ks.map(([t,id])=>getD(t==='tv'?'tv':'movie',+id).then(d=>d&&{...d,media_type:t==='tv'?'tv':'movie'})))).filter(Boolean);
+    $('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>${esc(name)}'in listesi</h3><p class="meta">Bir yapıma dokun, beğenirsen kendi listene ekle.</p><div class="cards" style="margin-top:14px">${items.map(x=>card(x,x.media_type)).join('')}</div></div>`;
+  }
+}
+$('#shareL').onclick=async e=>{
+  const a=[...lists.watch,...lists.follow.filter(f=>!lists.watch.some(w=>w.k===f.k))].slice(0,60);
+  if(!a.length){e.target.textContent='Listen boş, önce bir şey ekle';return}
+  const name=ld('names',['Ben'])[0];
+  const url=location.origin+location.pathname+'?liste='+a.map(x=>x.k).join(',')+'&n='+encodeURIComponent(name&&name!=='1. kişi'?name:'');
+  $('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding:60px 18px 28px"><h3>Listemi paylaş</h3><p class="ov">İzlenecekler ve takip ettiğin ${a.length} yapım gönderilecek. Karşı taraf listeni görür, istediğini kendi listesine ekler. Senin listen değişmez.</p>
+  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('İzleme listem 🎬 '+url)}">💬 WhatsApp ile gönder</a><button class="btn" id="cpL">🔗 Linki kopyala</button></div></div>`;
+  $('#sheet').classList.add('open');
+  $('#cpL').onclick=async ev=>{try{await navigator.clipboard.writeText(url);ev.target.textContent='✓ Kopyalandı'}catch(err){ev.target.textContent=url}};
+};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+syncUI();loadGenres();loadProv();loadK(true);checkNew();incoming();
 }
 </script>
 </body>
