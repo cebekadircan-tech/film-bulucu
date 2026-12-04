@@ -115,6 +115,14 @@ nav.tabs button.on b{color:var(--acc2)}
 .vote .y{color:#3ddc84}.vote .n{color:var(--acc2)}
 .who{text-align:center;font-weight:600;margin:10px 0 0}.who span{color:var(--mute);font-weight:400}
 .names{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.bk{position:absolute;top:10px;left:10px;z-index:2;width:44px;height:44px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:26px;cursor:pointer;line-height:1}
+.ppl{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+.pp{flex:none;width:76px;border:0;background:none;padding:0;cursor:pointer;text-align:center;font-size:12px;line-height:1.25}
+.pp img,.pp .ph{width:68px;height:68px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 5px;background:var(--panel2)}
+.pp small{display:block;color:var(--mute);font-size:11px}
+.phero{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:end}
+.phero img,.phero .ph{width:110px;aspect-ratio:2/3;border-radius:12px;object-fit:cover;background:var(--panel2)}
+textarea{width:100%;min-height:110px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font:14px/1.4 ui-monospace,monospace;color:var(--ink)}
 .note{color:var(--mute);font-size:12px;text-align:center;margin:30px 0 10px}
 </style>
 </head>
@@ -198,7 +206,7 @@ nav.tabs button.on b{color:var(--acc2)}
     <button data-l="watch" class="on">İzlenecekler</button><button data-l="seen">İzlediklerim</button><button data-l="follow">🔔 Takip</button>
   </div>
   <div class="cards" id="lCards" style="margin-top:14px"></div>
-  <button class="more" id="shareL">📤 Listemi paylaş</button>
+  <div class="row" style="justify-content:center;margin-top:18px"><button class="btn" id="shareL">📤 Listemi paylaş</button><button class="btn" id="bkBtn">💾 Yedekle / Geri yükle</button></div>
   <p class="note">Listen bu telefonda saklanır; siteyi kapatıp açınca silinmez.</p>
 </section>
 
@@ -324,8 +332,12 @@ async function lucky(){
 }
 function alertBox(t){$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding:60px 20px"><p class="ov">${esc(t)}</p></div>`;$('#sheet').classList.add('open')}
 
+let stack=[];
+function push(k,fn){if(stack.length&&stack[stack.length-1].k===k)stack[stack.length-1].fn=fn;else stack.push({k,fn});}
+const backB=()=>stack.length>1?'<button class="bk" data-back aria-label="Geri">‹</button>':'';
 async function openD(t,id){
-  $('#sh').innerHTML='<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
+  push('d'+t+id,()=>openD(t,id));
+  $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
   try{
     const d=await api(`/${t}/${id}`,{append_to_response:'watch/providers,credits,videos,recommendations,similar,keywords,external_ids',include_video_language:'tr,en,null'});
     let ov=d.overview;if(!ov){try{ov=(await api(`/${t}/${id}`,{language:'en-US'})).overview}catch(e){}}
@@ -338,12 +350,15 @@ async function openD(t,id){
     const vids=(d.videos?.results||[]).filter(v=>v.site==='YouTube');
     const tr=vids.find(v=>v.type==='Trailer'&&v.iso_639_1==='tr')||vids.find(v=>v.type==='Trailer')||vids[0];
     const imdb=d.external_ids?.imdb_id||d.imdb_id;
-    const cast=(d.credits?.cast||[]).slice(0,8).map(c=>esc(c.name)).join(', ');
-    const dir=t==='movie'?(d.credits?.crew||[]).filter(c=>c.job==='Director').map(c=>esc(c.name)).join(', '):(d.created_by||[]).map(c=>esc(c.name)).join(', ');
+    const pp=(p,sub)=>`<button class="pp" data-pid="${+p.id}">${p.profile_path?`<img loading="lazy" src="${IMG}w185${esc(p.profile_path)}" alt="">`:'<div class="ph"></div>'}${esc(p.name)}${sub?`<small>${esc(sub)}</small>`:''}</button>`;
+    const castL=(d.credits?.cast||[]).slice(0,15);
+    const dirL=t==='movie'?(d.credits?.crew||[]).filter(c=>c.job==='Director'):(d.created_by||[]);
+    const cast=castL.length?`<div class="ppl">${castL.map(c=>pp(c,c.character)).join('')}</div>`:'';
+    const dir=dirL.length?`<div class="ppl">${dirL.map(c=>pp(c,'')).join('')}</div>`:'';
     const item={k:key(t,id),id,t,title,poster:d.poster_path,y,r:d.vote_average};
     const inW=inList('watch',t,id),inS=inList('seen',t,id),inF=inList('follow',t,id);
     const nx=d.next_episode_to_air;
-    $('#sh').innerHTML=`<button class="x" data-close>×</button>
+    $('#sh').innerHTML=`${backB()}<button class="x" data-close>×</button>
     <div class="bd" style="${d.backdrop_path?`background-image:url('${IMG}w780${esc(d.backdrop_path)}')`:''}"></div>
     <div class="sb">
       <h3>${esc(title)}</h3>
@@ -362,8 +377,8 @@ async function openD(t,id){
       ${t==='tv'?`<div class="info">${tvInfo(d)}</div>`:''}
       <p class="ov">${esc(ov||'Özet bulunamadı.')}</p>
       ${wpH}
-      ${dir?`<div class="sec"><h4>${t==='movie'?'Yönetmen':'Yaratıcı'}</h4><div class="ov">${dir}</div></div>`:''}
-      ${cast?`<div class="sec"><h4>Oyuncular</h4><div class="ov">${cast}</div></div>`:''}
+      ${dir?`<div class="sec"><h4>${t==='movie'?'Yönetmen':'Yaratıcı'}</h4>${dir}</div>`:''}
+      ${cast?`<div class="sec"><h4>Oyuncular</h4>${cast}</div>`:''}
       <div class="sec" id="simSec"><h4>Bunu sevdiysen</h4><div class="cards" id="simBox"><p class="msg" style="grid-column:1/-1">Benzerleri aranıyor…</p></div></div>
     </div>`;
     similar(t,id,d);
@@ -466,7 +481,7 @@ async function loadMine(force){
   if(!mineAll.length)box.innerHTML=`<div class="bar"><h2>Sana özel</h2></div><p class="msg">Öneriler hazırlanıyor…</p>`;
   const all=new Set(['watch','seen','follow'].flatMap(l=>lists[l].map(x=>x.k)));
   const sc=new Map();
-  const rs=await Promise.all(seeds.map(sd=>api(`/${sd.t}/${sd.id}/recommendations`).then(d=>({sd,r:d.results})).catch(()=>({sd,r:[]}))));
+  const rs=await Promise.all(seeds.map(sd=>api(`/${sd.t}/${sd.id}/recommendations`).then(d=>({sd,r:d.results||[]})).catch(()=>({sd,r:[]}))));
   for(const{sd,r}of rs)r.forEach((x,i)=>{
     const t=x.media_type==='tv'||(!x.media_type&&sd.t==='tv')?'tv':'movie',k=key(t,x.id);
     if(all.has(k)||!x.poster_path||(x.vote_count||0)<30)return;
@@ -481,6 +496,80 @@ function drawMine(){
   box.innerHTML=`<div class="bar"><h2>Sana özel</h2><button class="chip" id="mineAll">Tümü (${v.length})</button></div>
   <div class="hs">${v.slice(0,12).map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div>`;
   $('#mineAll').onclick=()=>{$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>Sana özel</h3><p class="meta">İşaretlediğin yapımlara göre. ♥ satırı neden önerildiğini gösterir.</p><div class="cards" style="margin-top:14px">${v.map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div></div>`;$('#sheet').classList.add('open');$('#sh').scrollTop=0};
+}
+async function openP(pid){
+  push('p'+pid,()=>openP(pid));
+  $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
+  try{
+    const p=await api('/person/'+pid,{append_to_response:'combined_credits'});
+    let bio=p.biography;if(!bio){try{bio=(await api('/person/'+pid,{language:'en-US'})).biography}catch(e){}}
+    const cc=p.combined_credits||{};
+    const uniq=(arr)=>{const m=new Map();for(const x of arr){if(!x.poster_path||x.media_type==='person')continue;const k=x.media_type+x.id;const o=m.get(k);if(o){if(x.job&&!o.jobs.includes(x.job))o.jobs.push(x.job)}else m.set(k,{...x,jobs:x.job?[x.job]:[]})}return[...m.values()]};
+    const tvSkip=x=>x.media_type==='tv'&&/^(Self|Herself|Himself|Kendisi)/i.test(x.character||'')||x.genre_ids?.some(g=>[10767,10763].includes(g));
+    const sortF=(a,b)=>((b.vote_count||0)>50)-((a.vote_count||0)>50)||(b.vote_average*Math.log10((b.vote_count||0)+10))-(a.vote_average*Math.log10((a.vote_count||0)+10));
+    const acted=uniq((cc.cast||[]).filter(x=>!tvSkip(x))).sort(sortF);
+    const made=uniq((cc.crew||[]).filter(x=>['Director','Creator','Screenplay','Writer','Executive Producer'].includes(x.job)&&!(x.job==='Executive Producer'&&x.media_type==='movie'))).sort(sortF);
+    const JOB={Director:'Yönetmen',Creator:'Yaratıcı',Screenplay:'Senarist',Writer:'Yazar','Executive Producer':'Yapımcı'};
+    const dept=p.known_for_department==='Directing'?'Yönetmen':p.known_for_department==='Acting'?'Oyuncu':p.known_for_department==='Writing'?'Senarist':(p.known_for_department||'');
+    const age=p.birthday?Math.floor((new Date(p.deathday||today())-new Date(p.birthday))/315576e5):null;
+    const first=p.known_for_department==='Acting'?'a':'m';
+    const sec=(id,lbl,arr,f)=>arr.length?`<div class="sec" id="${id}"><h4>${lbl} (${arr.length})</h4><div class="cards">${arr.slice(0,60).map(f).join('')}</div></div>`:'';
+    const aH=sec('pa','Oynadıkları',acted,x=>card(x,x.media_type,x.character||'')).replace(/♥ /g,'');
+    const mH=sec('pm',p.known_for_department==='Directing'?'Yönettikleri ve yazdıkları':'Kamera arkası',made,x=>card(x,x.media_type,x.jobs.map(j=>JOB[j]||j).join(', '))).replace(/♥ /g,'');
+    $('#sh').innerHTML=`${backB()}<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:64px">
+      <div class="phero">${p.profile_path?`<img src="${IMG}w185${esc(p.profile_path)}" alt="">`:'<div class="ph"></div>'}<div><h3>${esc(p.name)}</h3>
+      <div class="meta">${esc(dept)}${age!=null?` · ${p.deathday?'(öldü) ':''}${age} yaş`:''}</div>${p.place_of_birth?`<div class="meta">${esc(p.place_of_birth)}</div>`:''}</div></div>
+      ${bio?`<details class="sec"><summary style="cursor:pointer;color:var(--mute)">Biyografi</summary><p class="ov">${esc(bio)}</p></details>`:''}
+      ${first==='a'?aH+mH:mH+aH}
+    </div>`;
+  }catch(e){$('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yüklenemedi.</p>'}
+}
+/* YEDEK */
+const b64e=str=>btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=str=>decodeURIComponent(escape(atob(str.replace(/-/g,'+').replace(/_/g,'/'))));
+function mkBackup(){
+  const sl=l=>lists[l].map(x=>[x.k,x.title,x.poster||'',x.y||'',x.r?Math.round(x.r*10)/10:0,x.ns||0]);
+  const{page,total,...f}=S;
+  return b64e(JSON.stringify({v:1,at:today(),w:sl('watch'),s:sl('seen'),f:sl('follow'),p:myProv,flt:f,n:D.names}));
+}
+function readBackup(code){
+  code=code.trim();const m=code.match(/#yedek=([\w-]+)/);if(m)code=m[1];
+  const o=JSON.parse(b64d(code));if(o.v!==1)throw 0;
+  const un=a=>(a||[]).map(([k,title,poster,y,r,ns])=>{const[t,id]=k.split(':');return{k,id:+id,t,title,poster:poster||null,y,r,ns}});
+  return{at:o.at,watch:un(o.w),seen:un(o.s),follow:un(o.f),p:o.p||[],flt:o.flt,n:o.n};
+}
+function applyBackup(b){
+  for(const l of['watch','seen','follow']){const have=new Set(lists[l].map(x=>x.k));for(const x of b[l])if(!have.has(x.k))lists[l].push(x)}
+  sv('lists',lists);
+  for(const p of b.p)if(!myProv.includes(p))myProv.push(p);sv('prov',myProv);
+  if(b.n)sv('names',b.n);
+  if(b.flt&&!ld('filters',null))sv('filters',b.flt);
+  try{localStorage.removeItem('fb_mine')}catch(e){}
+}
+function confirmBackup(b){
+  $('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding:64px 18px 28px"><h3>Yedeği geri yükle</h3>
+  <p class="ov">${esc(b.at||'')} tarihli yedekte <b>${b.watch.length}</b> izlenecek, <b>${b.seen.length}</b> izlenen, <b>${b.follow.length}</b> takip edilen dizi ve <b>${b.p.length}</b> platform var.</p>
+  <p class="meta">Mevcut verilerin silinmez, yedektekiler eklenir.</p>
+  <div class="acts"><button class="btn pri" id="bkYes">Geri yükle</button><button class="btn" data-close>Vazgeç</button></div></div>`;
+  $('#sheet').classList.add('open');
+  $('#bkYes').onclick=()=>{applyBackup(b);location.replace(location.pathname)};
+}
+function openBackup(){
+  const code=mkBackup(),url=location.origin+location.pathname+'#yedek='+code;
+  const n=lists.watch.length+lists.seen.length+lists.follow.length;
+  $('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding:64px 18px 28px">
+  <h3>Yedekle</h3><p class="ov">Listen, izlediklerin, takiplerin ve platformların (${n} yapım) tek bir linke sığar. Linki kendine gönder; yeni telefonda dokunduğunda her şey geri gelir.</p>
+  <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Film Bulucu yedeğim ('+today()+'): '+url)}">💬 Kendime WhatsApp'la</a>
+  <button class="btn" id="bkCp">🔗 Linki kopyala</button><button class="btn" id="bkDl">⬇️ Dosya olarak indir</button></div>
+  <div class="sec"><h4>Geri yükle</h4><p class="meta">Yedek linkine dokunman yeterli. Ya da linki veya yedek dosyasını buradan yükle:</p>
+  <textarea id="bkIn" placeholder="Yedek linkini buraya yapıştır"></textarea>
+  <div class="acts"><button class="btn pri" id="bkGo">Yükle</button><label class="btn" style="cursor:pointer">📂 Dosya seç<input type="file" id="bkF" accept=".txt,.json,text/plain" hidden></label></div><p class="meta" id="bkMsg"></p></div></div>`;
+  $('#sheet').classList.add('open');$('#sh').scrollTop=0;
+  $('#bkCp').onclick=async e=>{try{await navigator.clipboard.writeText(url);e.target.textContent='✓ Kopyalandı'}catch(err){$('#bkIn').value=url;$('#bkMsg').textContent='Kopyalanamadı; link aşağıda, elle kopyala.'}};
+  $('#bkDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([url],{type:'text/plain'}));a.download='film-bulucu-yedek-'+today()+'.txt';document.body.appendChild(a);a.click();a.remove()};
+  const tryLoad=t=>{try{confirmBackup(readBackup(t))}catch(err){$('#bkMsg').textContent='Bu bir yedek linki gibi görünmüyor.'}};
+  $('#bkGo').onclick=()=>tryLoad($('#bkIn').value);
+  $('#bkF').onchange=async e=>{const f=e.target.files[0];if(f)tryLoad(await f.text())};
 }
 let dirty=false;
 function toggle(l,item){
@@ -534,9 +623,11 @@ let qT;
 $('#q').addEventListener('input',e=>{clearTimeout(qT);const q=e.target.value.trim();qT=setTimeout(async()=>{
   if(q.length<2){$('#sCards').innerHTML='';return}
   try{const d=await api('/search/multi',{query:q,include_adult:'false'});
-    let res=[];for(const x of d.results){if(x.media_type==='person')res.push(...(x.known_for||[]));else res.push(x)}
-    const seenK=new Set();res=res.filter(x=>{const k=x.media_type+x.id;if(seenK.has(k))return false;seenK.add(k);return true});
-    $('#sCards').innerHTML=res.map(x=>card(x,'all')).join('')||'<p class="msg">Sonuç yok.</p>'}catch(err){}
+    const ppl=d.results.filter(x=>x.media_type==='person').slice(0,10);
+    const res=d.results.filter(x=>x.media_type!=='person');
+    const DP={Acting:'Oyuncu',Directing:'Yönetmen',Writing:'Senarist'};
+    $('#sCards').innerHTML=(ppl.length?`<div style="grid-column:1/-1"><h4 style="margin:0 0 8px;font-size:13px;color:var(--mute)">Kişiler</h4><div class="ppl">${ppl.map(p=>`<button class="pp" data-pid="${+p.id}">${p.profile_path?`<img loading="lazy" src="${IMG}w185${esc(p.profile_path)}" alt="">`:'<div class="ph"></div>'}${esc(p.name)}<small>${esc(DP[p.known_for_department]||p.known_for_department||'')}</small></button>`).join('')}</div></div>`:'')
+      +(res.map(x=>card(x,'all')).join('')||(ppl.length?'':'<p class="msg">Sonuç yok.</p>'))}catch(err){}
 },350)});
 
 async function loadGenres(){
@@ -565,8 +656,10 @@ function syncUI(){
 /* events */
 document.addEventListener('click',e=>{
   const c=e.target.closest('.card');if(c){openD(c.dataset.t,+c.dataset.id);return}
+  const pe=e.target.closest('[data-pid]');if(pe){openP(+pe.dataset.pid);return}
+  if(e.target.closest('[data-back]')){stack.pop();const top=stack.pop();if(top)top.fn();return}
   const fi=e.target.closest('.fi');if(fi){openD('tv',+fi.dataset.fid);return}
-  if(e.target.closest('[data-close]')||e.target.id==='sheet'){$('#sheet').classList.remove('open');if(dirty){dirty=false;checkNew();loadMine();if(cur==='liste')renderL();if(cur==='kesfet')loadK(true)}return}
+  if(e.target.closest('[data-close]')||e.target.id==='sheet'){$('#sheet').classList.remove('open');stack=[];if(dirty){dirty=false;checkNew();loadMine();if(cur==='liste')renderL();if(cur==='kesfet')loadK(true)}return}
 });
 $('#typeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.type=b.dataset.t;S.genres=[];saveF();syncUI();loadGenres();loadK(true)};
 $('#presets').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;S.preset=b.dataset.pr;S.genres=[];document.querySelectorAll('#genres .chip').forEach(c=>c.classList.remove('on'));updG();saveF();renderPresets();loadK(true)};
@@ -596,10 +689,12 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=b.dat
   if(cur==='ikimiz'&&!D.deck)duoStart();
   if(cur==='ara')setTimeout(()=>$('#q').focus(),50);
   scrollTo(0,0)};
-document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#sheet').classList.remove('open')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#sheet').classList.remove('open');stack=[]}});
 
 const getD=async(t,id)=>{try{const d=await api(`/${t}/${id}`);return d}catch(e){return null}};
 async function incoming(){
+  const hm=location.hash.match(/^#yedek=([\w-]+)/);
+  if(hm){try{history.replaceState(null,'',location.pathname)}catch(e){}try{confirmBackup(readBackup(hm[1]))}catch(e){}return}
   const q=new URLSearchParams(location.search);const duo=q.get('duo'),li=q.get('liste');
   if(!duo&&!li)return;
   try{history.replaceState(null,'',location.pathname)}catch(e){}
@@ -624,6 +719,7 @@ async function incoming(){
     $('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>${esc(name)}'in listesi</h3><p class="meta">Bir yapıma dokun, beğenirsen kendi listene ekle.</p><div class="cards" style="margin-top:14px">${items.map(x=>card(x,x.media_type)).join('')}</div></div>`;
   }
 }
+$('#bkBtn').onclick=openBackup;
 $('#shareL').onclick=async e=>{
   const a=[...lists.watch,...lists.follow.filter(f=>!lists.watch.some(w=>w.k===f.k))].slice(0,60);
   if(!a.length){e.target.textContent='Listen boş, önce bir şey ekle';return}
