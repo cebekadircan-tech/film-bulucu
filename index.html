@@ -366,14 +366,17 @@ async function lucky(){
   }catch(e){alertBox('Bağlantı hatası.')}
   b.disabled=false;b.firstChild.textContent='Şansıma bir tane seç';
 }
-function alertBox(t){$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding:60px 20px"><p class="ov">${esc(t)}</p></div>`;$('#sheet').classList.add('open')}
+function alertBox(t){$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding:60px 20px"><p class="ov">${esc(t)}</p></div>`;openSheet()}
 
-let stack=[];
-function push(k,fn){if(stack.length&&stack[stack.length-1].k===k)stack[stack.length-1].fn=fn;else stack.push({k,fn});}
+let stack=[],sheetDepth=0,tabDepth=0,noHist=false,popSilent=false;
+function openSheet(){if(!$('#sheet').classList.contains('open')&&sheetDepth===0&&!noHist){history.pushState({fb:'s'},'');sheetDepth++}$('#sheet').classList.add('open')}
+function closeSheet(){$('#sheet').classList.remove('open');stack=[];if(dirty){dirty=false;checkNew();loadMine();if(cur==='liste')renderL();if(cur==='kesfet')loadK(true)}}
+function userClose(){closeSheet();if(sheetDepth>0){popSilent=true;history.go(-sheetDepth);sheetDepth=0}}
+function push(k,fn){if(stack.length&&stack[stack.length-1].k===k)stack[stack.length-1].fn=fn;else{stack.push({k,fn});if(!noHist){history.pushState({fb:'s'},'');sheetDepth++}}}
 const backB=()=>stack.length>1?'<button class="bk" data-back aria-label="Geri">‹</button>':'';
 async function openD(t,id){
   push('d'+t+id,()=>openD(t,id));
-  $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
+  $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';openSheet();$('#sh').scrollTop=0;
   try{
     const d=await api(`/${t}/${id}`,{append_to_response:'watch/providers,credits,videos,recommendations,similar,keywords,external_ids',include_video_language:'tr,en,null'});
     let ov=d.overview,ovEn=false;if(!ov){try{ov=(await api(`/${t}/${id}`,{language:'en-US'})).overview;ovEn=!!ov}catch(e){}}
@@ -531,7 +534,10 @@ function drawMine(){
   if(!v.length){box.innerHTML='';return}
   box.innerHTML=`<div class="bar"><h2>Sana özel</h2><button class="chip" id="mineAll">Tümü (${v.length})</button></div>
   <div class="hs">${v.slice(0,12).map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div>`;
-  $('#mineAll').onclick=()=>{$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>Sana özel</h3><p class="meta">İşaretlediğin yapımlara göre. ♥ satırı neden önerildiğini gösterir.</p><div class="cards" style="margin-top:14px">${v.map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div></div>`;$('#sheet').classList.add('open');$('#sh').scrollTop=0};
+  $('#mineAll').onclick=showMineAll;
+}
+function showMineAll(){push('mine',showMineAll);const v=mineAll.filter(o=>!inList('seen',o.x.media_type,o.x.id)&&!inList('watch',o.x.media_type,o.x.id));
+  {$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>Sana özel</h3><p class="meta">İşaretlediğin yapımlara göre. ♥ satırı neden önerildiğini gösterir.</p><div class="cards" style="margin-top:14px">${v.map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div></div>`;openSheet();$('#sh').scrollTop=0};
 }
 const trLink=t=>`<p class="meta"><a target="_blank" rel="noopener" href="https://translate.google.com/?sl=en&tl=tr&op=translate&text=${encodeURIComponent(t.slice(0,1800))}">🌐 Türkçeye çevir</a></p>`;
 async function wikiTr(qid,name){
@@ -547,7 +553,7 @@ async function wikiTr(qid,name){
 }
 async function openP(pid){
   push('p'+pid,()=>openP(pid));
-  $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
+  $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';openSheet();$('#sh').scrollTop=0;
   try{
     const p=await api('/person/'+pid,{append_to_response:'combined_credits,external_ids'});
     let bio=p.biography,bioTr=!!bio;if(!bio){try{bio=(await api('/person/'+pid,{language:'en-US'})).biography}catch(e){}}
@@ -601,7 +607,7 @@ function confirmBackup(b){
   <p class="ov">${esc(b.at||'')} tarihli yedekte <b>${b.watch.length}</b> izlenecek, <b>${b.seen.length}</b> izlenen, <b>${b.follow.length}</b> takip edilen dizi ve <b>${b.p.length}</b> platform var.</p>
   <p class="meta">Mevcut verilerin silinmez, yedektekiler eklenir.</p>
   <div class="acts"><button class="btn pri" id="bkYes">Geri yükle</button><button class="btn" data-close>Vazgeç</button></div></div>`;
-  $('#sheet').classList.add('open');
+  openSheet();
   $('#bkYes').onclick=()=>{applyBackup(b);location.replace(location.pathname)};
 }
 function openBackup(){
@@ -614,7 +620,7 @@ function openBackup(){
   <div class="sec"><h4>Geri yükle</h4><p class="meta">Yedek linkine dokunman yeterli. Ya da linki veya yedek dosyasını buradan yükle:</p>
   <textarea id="bkIn" placeholder="Yedek linkini buraya yapıştır"></textarea>
   <div class="acts"><button class="btn pri" id="bkGo">Yükle</button><label class="btn" style="cursor:pointer">📂 Dosya seç<input type="file" id="bkF" accept=".txt,.json,text/plain" hidden></label></div><p class="meta" id="bkMsg"></p></div></div>`;
-  $('#sheet').classList.add('open');$('#sh').scrollTop=0;
+  openSheet();$('#sh').scrollTop=0;
   $('#bkCp').onclick=async e=>{try{await navigator.clipboard.writeText(url);e.target.textContent='✓ Kopyalandı'}catch(err){$('#bkIn').value=url;$('#bkMsg').textContent='Kopyalanamadı; link aşağıda, elle kopyala.'}};
   $('#bkDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([url],{type:'text/plain'}));a.download='film-bulucu-yedek-'+today()+'.txt';document.body.appendChild(a);a.click();a.remove()};
   const tryLoad=t=>{try{confirmBackup(readBackup(t))}catch(err){$('#bkMsg').textContent='Bu bir yedek linki gibi görünmüyor.'}};
@@ -732,9 +738,9 @@ function syncUI(){
 document.addEventListener('click',e=>{
   const c=e.target.closest('.card');if(c){openD(c.dataset.t,+c.dataset.id);return}
   const pe=e.target.closest('[data-pid]');if(pe){openP(+pe.dataset.pid);return}
-  if(e.target.closest('[data-back]')){stack.pop();const top=stack.pop();if(top)top.fn();return}
+  if(e.target.closest('[data-back]')){history.back();return}
   const fi=e.target.closest('.fi');if(fi){openD('tv',+fi.dataset.fid);return}
-  if(e.target.closest('[data-close]')||e.target.id==='sheet'){$('#sheet').classList.remove('open');stack=[];if(dirty){dirty=false;checkNew();loadMine();if(cur==='liste')renderL();if(cur==='kesfet')loadK(true)}return}
+  if(e.target.closest('[data-close]')||e.target.id==='sheet'){userClose();return}
 });
 $('#typeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.type=b.dataset.t;S.genres=[];saveF();syncUI();loadGenres();loadK(true)};
 $('#presets').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;S.preset=b.dataset.pr;S.genres=[];S.theme='';S.themeKw='';document.querySelectorAll('#genres .chip').forEach(c=>c.classList.remove('on'));updG();saveF();renderPresets();loadK(true)};
@@ -763,7 +769,11 @@ $('#newBar').onclick=()=>{lMode='follow';document.querySelectorAll('#lSeg button
 $('#trSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;trT=b.dataset.t;document.querySelectorAll('#trSeg button').forEach(x=>x.classList.toggle('on',x===b));loadT()};
 $('#lSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;lMode=b.dataset.l;document.querySelectorAll('#lSeg button').forEach(x=>x.classList.toggle('on',x===b));renderL()};
 let cur='kesfet',tLoaded=false;
-$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.v;
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.v;
+  if(v==='kesfet'&&tabDepth){history.back();return}
+  if(v!=='kesfet'&&!tabDepth){history.pushState({fb:'t'},'');tabDepth=1}
+  showTab(v)};
+function showTab(v){cur=v;const b=document.querySelector('#tabs [data-v='+v+']');
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   for(const v of['kesfet','trend','ara','ikimiz','liste'])$('#v-'+v).classList.toggle('hide',v!==cur);
   if(cur==='trend'&&!tLoaded){tLoaded=true;loadT()}
@@ -771,7 +781,14 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=b.dat
   if(cur==='ikimiz'&&!D.deck)duoStart();
   if(cur==='ara')setTimeout(()=>$('#q').focus(),50);
   scrollTo(0,0)};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#sheet').classList.remove('open');stack=[]}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contains('open'))history.back()});
+window.addEventListener('popstate',()=>{
+  if(popSilent){popSilent=false;return}
+  if($('#sheet').classList.contains('open')&&sheetDepth>0){sheetDepth--;
+    if(stack.length>1){stack.pop();const t=stack.pop();noHist=true;try{t.fn()}finally{noHist=false}}else{closeSheet();sheetDepth=0}
+    return}
+  if(tabDepth){tabDepth=0;showTab('kesfet')}
+});
 
 const getD=async(t,id)=>{try{const d=await api(`/${t}/${id}`);return d}catch(e){return null}};
 async function incoming(){
@@ -796,7 +813,7 @@ async function incoming(){
   if(li){
     const name=q.get('n')||'Arkadaşın';
     const ks=li.split(',').slice(0,60).map(k=>k.split(':')).filter(a=>a.length===2);
-    $('#sh').innerHTML='<button class="x" data-close>×</button><p class="msg" style="padding:80px">Liste yükleniyor…</p>';$('#sheet').classList.add('open');
+    $('#sh').innerHTML='<button class="x" data-close>×</button><p class="msg" style="padding:80px">Liste yükleniyor…</p>';openSheet();
     const items=(await Promise.all(ks.map(([t,id])=>getD(t==='tv'?'tv':'movie',+id).then(d=>d&&{...d,media_type:t==='tv'?'tv':'movie'})))).filter(Boolean);
     $('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>${esc(name)}'in listesi</h3><p class="meta">Bir yapıma dokun, beğenirsen kendi listene ekle.</p><div class="cards" style="margin-top:14px">${items.map(x=>card(x,x.media_type)).join('')}</div></div>`;
   }
@@ -809,7 +826,7 @@ $('#shareL').onclick=async e=>{
   const url=location.origin+location.pathname+'?liste='+a.map(x=>x.k).join(',')+'&n='+encodeURIComponent(name&&name!=='1. kişi'?name:'');
   $('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding:60px 18px 28px"><h3>Listemi paylaş</h3><p class="ov">İzlenecekler ve takip ettiğin ${a.length} yapım gönderilecek. Karşı taraf listeni görür, istediğini kendi listesine ekler. Senin listen değişmez.</p>
   <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('İzleme listem 🎬 '+url)}">💬 WhatsApp ile gönder</a><button class="btn" id="cpL">🔗 Linki kopyala</button></div></div>`;
-  $('#sheet').classList.add('open');
+  openSheet();
   $('#cpL').onclick=async ev=>{try{await navigator.clipboard.writeText(url);ev.target.textContent='✓ Kopyalandı'}catch(err){ev.target.textContent=url}};
 };
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
