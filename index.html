@@ -340,7 +340,7 @@ async function openD(t,id){
   $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
   try{
     const d=await api(`/${t}/${id}`,{append_to_response:'watch/providers,credits,videos,recommendations,similar,keywords,external_ids',include_video_language:'tr,en,null'});
-    let ov=d.overview;if(!ov){try{ov=(await api(`/${t}/${id}`,{language:'en-US'})).overview}catch(e){}}
+    let ov=d.overview,ovEn=false;if(!ov){try{ov=(await api(`/${t}/${id}`,{language:'en-US'})).overview;ovEn=!!ov}catch(e){}}
     const title=d.title||d.name,y=(d.release_date||d.first_air_date||'').slice(0,4);
     const rt=t==='movie'?(d.runtime?Math.floor(d.runtime/60)+' sa '+d.runtime%60+' dk':''):((d.number_of_seasons?d.number_of_seasons+' sezon':'')+(d.episode_run_time?.[0]?' · bölüm '+d.episode_run_time[0]+' dk':''));
     const wp=(d['watch/providers']?.results||{}).TR||{};
@@ -375,7 +375,7 @@ async function openD(t,id){
         <a class="btn" target="_blank" rel="noopener" href="https://www.justwatch.com/tr/arama?q=${encodeURIComponent(title)}">JustWatch</a>
       </div>
       ${t==='tv'?`<div class="info">${tvInfo(d)}</div>`:''}
-      <p class="ov">${esc(ov||'Özet bulunamadı.')}</p>
+      <p class="ov">${esc(ov||'Özet bulunamadı.')}</p>${ovEn?trLink(ov):''}
       ${wpH}
       ${dir?`<div class="sec"><h4>${t==='movie'?'Yönetmen':'Yaratıcı'}</h4>${dir}</div>`:''}
       ${cast?`<div class="sec"><h4>Oyuncular</h4>${cast}</div>`:''}
@@ -497,12 +497,24 @@ function drawMine(){
   <div class="hs">${v.slice(0,12).map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div>`;
   $('#mineAll').onclick=()=>{$('#sh').innerHTML=`<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:60px"><h3>Sana özel</h3><p class="meta">İşaretlediğin yapımlara göre. ♥ satırı neden önerildiğini gösterir.</p><div class="cards" style="margin-top:14px">${v.map(o=>card(o.x,o.x.media_type,o.why)).join('')}</div></div>`;$('#sheet').classList.add('open');$('#sh').scrollTop=0};
 }
+const trLink=t=>`<p class="meta"><a target="_blank" rel="noopener" href="https://translate.google.com/?sl=en&tl=tr&op=translate&text=${encodeURIComponent(t.slice(0,1800))}">🌐 Türkçeye çevir</a></p>`;
+async function wikiTr(qid,name){
+  try{
+    let title=null;
+    if(qid){const r=await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(qid)}&props=sitelinks&sitefilter=trwiki&format=json&origin=*`).then(r=>r.json());
+      title=r.entities?.[qid]?.sitelinks?.trwiki?.title||null}
+    if(!title)return null;
+    const s=await fetch('https://tr.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title.replace(/ /g,'_'))).then(r=>r.ok?r.json():null);
+    if(!s||!s.extract||s.type==='disambiguation')return null;
+    return{text:s.extract,url:s.content_urls?.mobile?.page||('https://tr.wikipedia.org/wiki/'+encodeURIComponent(title))};
+  }catch(e){return null}
+}
 async function openP(pid){
   push('p'+pid,()=>openP(pid));
   $('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yükleniyor…</p>';$('#sheet').classList.add('open');$('#sh').scrollTop=0;
   try{
-    const p=await api('/person/'+pid,{append_to_response:'combined_credits'});
-    let bio=p.biography;if(!bio){try{bio=(await api('/person/'+pid,{language:'en-US'})).biography}catch(e){}}
+    const p=await api('/person/'+pid,{append_to_response:'combined_credits,external_ids'});
+    let bio=p.biography,bioTr=!!bio;if(!bio){try{bio=(await api('/person/'+pid,{language:'en-US'})).biography}catch(e){}}
     const cc=p.combined_credits||{};
     const uniq=(arr)=>{const m=new Map();for(const x of arr){if(!x.poster_path||x.media_type==='person')continue;const k=x.media_type+x.id;const o=m.get(k);if(o){if(x.job&&!o.jobs.includes(x.job))o.jobs.push(x.job)}else m.set(k,{...x,jobs:x.job?[x.job]:[]})}return[...m.values()]};
     const tvSkip=x=>x.media_type==='tv'&&/^(Self|Herself|Himself|Kendisi)/i.test(x.character||'')||x.genre_ids?.some(g=>[10767,10763].includes(g));
@@ -519,9 +531,11 @@ async function openP(pid){
     $('#sh').innerHTML=`${backB()}<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:64px">
       <div class="phero">${p.profile_path?`<img src="${IMG}w185${esc(p.profile_path)}" alt="">`:'<div class="ph"></div>'}<div><h3>${esc(p.name)}</h3>
       <div class="meta">${esc(dept)}${age!=null?` · ${p.deathday?'(öldü) ':''}${age} yaş`:''}</div>${p.place_of_birth?`<div class="meta">${esc(p.place_of_birth)}</div>`:''}</div></div>
-      ${bio?`<details class="sec"><summary style="cursor:pointer;color:var(--mute)">Biyografi</summary><p class="ov">${esc(bio)}</p></details>`:''}
+      <details class="sec" id="bioD" ${bio?'':'hidden'}><summary style="cursor:pointer;color:var(--mute)">Biyografi</summary><div id="bioBox"><p class="ov">${esc(bio||'')}</p>${bio&&!bioTr?trLink(bio):''}</div></details>
       ${first==='a'?aH+mH:mH+aH}
     </div>`;
+    if(!bioTr)wikiTr(p.external_ids?.wikidata_id,p.name).then(w=>{const b=document.getElementById('bioBox');if(!w||!b||!stack.length||stack[stack.length-1].k!=='p'+pid)return;
+      b.innerHTML=`<p class="ov">${esc(w.text)}</p><p class="meta">Kaynak: <a href="${esc(w.url)}" target="_blank" rel="noopener">Türkçe Vikipedi</a></p>`;document.getElementById('bioD').hidden=false});
   }catch(e){$('#sh').innerHTML=backB()+'<button class="x" data-close>×</button><p class="msg" style="padding:80px">Yüklenemedi.</p>'}
 }
 /* YEDEK */
@@ -619,14 +633,38 @@ async function loadT(){
   catch(e){$('#tCards').innerHTML='<p class="msg">Yüklenemedi.</p>'}
 }
 
+function variants(q){
+  const w=q.toLocaleLowerCase('tr'),out=new Set();
+  const asc=w.replace(/[ıİ]/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c');
+  if(asc!==w)out.add(asc);
+  const V='aeiou',chars=[...asc];
+  chars.forEach((c,i)=>{if(V.includes(c))for(const v of V)if(v!==c)out.add(chars.slice(0,i).join('')+v+chars.slice(i+1).join(''))});
+  chars.forEach((c,i)=>{if(i&&c===chars[i-1])out.add(chars.slice(0,i).join('')+chars.slice(i+1).join(''))});
+  const sw={k:'c',c:'k',s:'z',z:'s',y:'i',i:'y',w:'v',v:'w',f:'ph'};
+  chars.forEach((c,i)=>{if(sw[c])out.add(chars.slice(0,i).join('')+sw[c]+chars.slice(i+1).join(''))});
+  for(let i=1;i<chars.length;i++)if(chars[i]!==' '&&chars[i-1]!==' '){const a=[...chars];[a[i-1],a[i]]=[a[i],a[i-1]];out.add(a.join(''))}
+  out.delete(w);return[...out].slice(0,24);
+}
+const pop=r=>r.reduce((m,x)=>Math.max(m,x.popularity||0),0);
+async function smartSearch(q){
+  const d=await api('/search/multi',{query:q,include_adult:'false'});
+  if(d.results.length>=6&&pop(d.results)>8)return d;
+  const vs=variants(q);if(!vs.length)return d;
+  const rs=await Promise.all(vs.map(v=>api('/search/multi',{query:v,include_adult:'false'}).then(r=>({v,r:r.results})).catch(()=>({v,r:[]}))));
+  const best=rs.filter(x=>x.r.length).sort((a,b)=>pop(b.r)-pop(a.r))[0];
+  if(!best||pop(best.r)<=pop(d.results)*1.5)return d;
+  const seen=new Set(),merged=[...best.r,...d.results].filter(x=>{const k=x.media_type+x.id;if(seen.has(k))return false;seen.add(k);return true});
+  return{results:merged,alt:best.v};
+}
 let qT;
 $('#q').addEventListener('input',e=>{clearTimeout(qT);const q=e.target.value.trim();qT=setTimeout(async()=>{
   if(q.length<2){$('#sCards').innerHTML='';return}
-  try{const d=await api('/search/multi',{query:q,include_adult:'false'});
+  try{const d=await smartSearch(q);if($('#q').value.trim()!==q)return;
     const ppl=d.results.filter(x=>x.media_type==='person').slice(0,10);
     const res=d.results.filter(x=>x.media_type!=='person');
     const DP={Acting:'Oyuncu',Directing:'Yönetmen',Writing:'Senarist'};
     $('#sCards').innerHTML=(ppl.length?`<div style="grid-column:1/-1"><h4 style="margin:0 0 8px;font-size:13px;color:var(--mute)">Kişiler</h4><div class="ppl">${ppl.map(p=>`<button class="pp" data-pid="${+p.id}">${p.profile_path?`<img loading="lazy" src="${IMG}w185${esc(p.profile_path)}" alt="">`:'<div class="ph"></div>'}${esc(p.name)}<small>${esc(DP[p.known_for_department]||p.known_for_department||'')}</small></button>`).join('')}</div></div>`:'')
+      +(d.alt?`<p class="meta" style="grid-column:1/-1;margin:0">"${esc(q)}" için az sonuç vardı, <b>"${esc(d.alt)}"</b> sonuçları da eklendi.</p>`:'')
       +(res.map(x=>card(x,'all')).join('')||(ppl.length?'':'<p class="msg">Sonuç yok.</p>'))}catch(err){}
 },350)});
 
