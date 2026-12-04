@@ -397,7 +397,7 @@ async function openD(t,id){
     $('#sh').innerHTML=`${backB()}<button class="x" data-close>×</button>
     <div class="bd" style="${d.backdrop_path?`background-image:url('${IMG}w780${esc(d.backdrop_path)}')`:''}"></div>
     <div class="sb">
-      <h3>${esc(title)}</h3>
+      <h3 lang="${d.original_language==='tr'?'tr':'en'}">${esc(title)}</h3>
       <div class="meta"><span class="big">★ ${d.vote_average?d.vote_average.toFixed(1):'–'}</span> · ${esc(y)}${rt?' · '+esc(rt):''}</div>
       <div class="meta">${(d.genres||[]).map(g=>esc(g.name)).join(', ')}</div>
       <div class="acts">
@@ -565,7 +565,7 @@ async function openP(pid){
     const aH=sec('pa','Oynadıkları',acted,x=>card(x,x.media_type,x.character||'')).replace(/♥ /g,'');
     const mH=sec('pm',p.known_for_department==='Directing'?'Yönettikleri ve yazdıkları':'Kamera arkası',made,x=>card(x,x.media_type,x.jobs.map(j=>JOB[j]||j).join(', '))).replace(/♥ /g,'');
     $('#sh').innerHTML=`${backB()}<button class="x" data-close>×</button><div class="sb" style="margin:0;padding-top:64px">
-      <div class="phero">${p.profile_path?`<img src="${IMG}w185${esc(p.profile_path)}" alt="">`:'<div class="ph"></div>'}<div><h3>${esc(p.name)}</h3>
+      <div class="phero">${p.profile_path?`<img src="${IMG}w185${esc(p.profile_path)}" alt="">`:'<div class="ph"></div>'}<div><h3 lang="${/[çğıöşüİ]/i.test(p.name)?'tr':'en'}">${esc(p.name)}</h3>
       <div class="meta">${esc(dept)}${age!=null?` · ${p.deathday?'(öldü) ':''}${age} yaş`:''}</div>${p.place_of_birth?`<div class="meta">${esc(p.place_of_birth)}</div>`:''}</div></div>
       <details class="sec" id="bioD" ${bio?'':'hidden'}><summary style="cursor:pointer;color:var(--mute)">Biyografi</summary><div id="bioBox"><p class="ov">${esc(bio||'')}</p>${bio&&!bioTr?trLink(bio):''}</div></details>
       ${first==='a'?aH+mH:mH+aH}
