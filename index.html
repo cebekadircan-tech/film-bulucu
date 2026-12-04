@@ -123,6 +123,7 @@ nav.tabs button.on b{color:var(--acc2)}
 .phero{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:end}
 .phero img,.phero .ph{width:110px;aspect-ratio:2/3;border-radius:12px;object-fit:cover;background:var(--panel2)}
 textarea{width:100%;min-height:110px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font:14px/1.4 ui-monospace,monospace;color:var(--ink)}
+.chip.th{background:transparent;border-style:dashed}.chip.th.on{background:var(--star);color:#140c10;border:1px solid var(--star)}
 .note{color:var(--mute);font-size:12px;text-align:center;margin:30px 0 10px}
 </style>
 </head>
@@ -141,6 +142,7 @@ textarea{width:100%;min-height:110px;background:var(--panel2);border:1px solid v
   </div>
   <button class="alertbar hide" id="newBar"></button>
   <div class="chips" id="presets"></div>
+  <div class="chips" id="themes"></div>
   <button class="lucky" id="lucky">Şansıma bir tane seç<small>Filtrelerine uyan, izlemediğin rastgele bir yapım</small></button>
 
   <div id="mine"></div>
@@ -239,7 +241,7 @@ async function api(path,p={}){
   const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json();
 }
 
-const S=Object.assign({type:'movie',preset:'all',genres:[],gMode:'or',sort:'pop',minR:'0',maxRun:'',yFrom:'',yTo:'',family:false,hideW:true,onlyMine:false,page:1,total:1},ld('filters',{}));
+const S=Object.assign({type:'movie',preset:'all',genres:[],gMode:'or',theme:'',themeKw:'',sort:'pop',minR:'0',maxRun:'',yFrom:'',yTo:'',family:false,hideW:true,onlyMine:false,page:1,total:1},ld('filters',{}));
 if(!Array.isArray(S.genres))S.genres=[];delete S.genre;
 S.page=1;
 let myProv=ld('prov',[]);
@@ -265,6 +267,39 @@ function tvInfo(d){
 const inList=(l,t,id)=>lists[l].some(x=>x.k===key(t,id));
 const saveF=()=>{const{page,total,...f}=S;sv('filters',f)};
 
+const THEMES=[
+  {id:'alone',n:'Dünyada tek başına',kw:['last man on earth','post-apocalyptic future','alone','isolation','sole survivor']},
+  {id:'strand',n:'Mahsur kaldılar',kw:['stranded','trapped','deserted island','survival']},
+  {id:'town',n:'Gizemli kasaba',kw:['small town','mysterious town','strange town','trapped in a town']},
+  {id:'loop',n:'Zaman döngüsü',kw:['time loop']},
+  {id:'ttravel',n:'Zaman yolculuğu',kw:['time travel']},
+  {id:'apoc',n:'Kıyamet sonrası',kw:['post-apocalyptic future','apocalypse','end of the world','pandemic']},
+  {id:'zombie',n:'Zombiler',kw:['zombie','zombie apocalypse']},
+  {id:'heist',n:'Soygun',kw:['heist','bank robbery','robbery']},
+  {id:'killer',n:'Seri katil peşinde',kw:['serial killer','manhunt','fbi profiler']},
+  {id:'spy',n:'Casusluk',kw:['spy','espionage','cia','assassin']},
+  {id:'prison',n:'Hapishaneden kaçış',kw:['prison escape','prison']},
+  {id:'court',n:'Mahkeme',kw:['courtroom','lawyer','trial']},
+  {id:'twist',n:'Sonu ters köşe',kw:['twist ending','plot twist']},
+  {id:'mind',n:'Kafa yakan',kw:['psychological thriller','mind game','memory loss','parallel world']},
+  {id:'single',n:'Tek mekân',kw:['single location','claustrophobia']},
+  {id:'space',n:'Uzayda',kw:['space','astronaut','space travel','alien planet']},
+  {id:'ai',n:'Yapay zekâ',kw:['artificial intelligence (a.i.)','android','robot']},
+  {id:'dysto',n:'Distopya',kw:['dystopia','totalitarian regime']},
+  {id:'revenge',n:'İntikam',kw:['revenge']},
+  {id:'cult',n:'Tarikat ve gizli örgüt',kw:['cult','secret society']},
+  {id:'mafia',n:'Mafya',kw:['mafia','organized crime','drug cartel']},
+  {id:'war',n:'Savaşın içinde',kw:['world war ii','soldier','battlefield']},
+  {id:'sport',n:'Spor hikâyeleri',kw:['underdog','sports','boxing','football (soccer)']},
+  {id:'feel',n:'İçimizi ısıtsın',kw:['feel-good','friendship','heartwarming']}
+];
+async function themeKw(th){
+  const c=ld('kw_'+th.id,null);if(c&&c.length)return c;
+  const ids=[];
+  await Promise.all(th.kw.map(async q=>{try{const r=await api('/search/keyword',{query:q,language:''});
+    const m=r.results.find(x=>x.name.toLowerCase()===q.toLowerCase());if(m)ids.push(m.id)}catch(e){}}));
+  if(ids.length)sv('kw_'+th.id,ids);return ids;
+}
 const PRESETS=[
   {id:'all',n:'Hepsi'},
   {id:'true',n:'Gerçek olaylar · suç',movie:{g:'80',kw:'9672'},tv:{g:'80',kw:'9672'}},
@@ -292,7 +327,7 @@ function discParams(page){
   const g=or?sel.join('|'):[...sel,S.family?'10751':''].filter(Boolean).join(',');
   const d=t==='movie'?'primary_release_date':'first_air_date';
   const sort={pop:'popularity.desc',top:'vote_average.desc',new:d+'.desc'}[S.sort];
-  const p={sort_by:sort,page,include_adult:'false',with_genres:g,with_keywords:pp.kw||'',with_original_language:pp.lang||'',
+  const p={sort_by:sort,page,include_adult:'false',with_genres:g,with_keywords:S.themeKw||pp.kw||'',with_original_language:pp.lang||'',
     'vote_average.gte':S.minR!=='0'?S.minR:'','vote_count.gte':S.sort==='top'?300:(S.sort==='new'?20:60),
     'with_runtime.lte':S.maxRun,watch_region:'TR'};
   p[d+'.gte']=S.yFrom?S.yFrom+'-01-01':'';
@@ -305,7 +340,8 @@ const visible=(arr,t)=>S.hideW?arr.filter(x=>!inList('seen',t,x.id)):arr;
 async function loadK(reset){
   if(reset){S.page=1;$('#kCards').innerHTML='<p class="msg">Yükleniyor…</p>'}
   const pr=PRESETS.find(p=>p.id===S.preset);
-  $('#kTitle').textContent=(S.preset!=='all'?pr.n+' · ':'')+({pop:'Popüler',top:'En iyi',new:'En yeni'}[S.sort])+' '+(S.type==='movie'?'filmler':'diziler');
+  const thn=S.theme&&THEMES.find(t=>t.id===S.theme);
+  $('#kTitle').textContent=(thn?thn.n+' · ':'')+(S.preset!=='all'?pr.n+' · ':'')+({pop:'Popüler',top:'En iyi',new:'En yeni'}[S.sort])+' '+(S.type==='movie'?'filmler':'diziler');
   try{
     const d=await api('/discover/'+S.type,discParams(S.page));S.total=d.total_pages;
     const html=visible(d.results,S.type).map(x=>card(x,S.type)).join('');
@@ -683,7 +719,8 @@ async function loadProv(){
 }
 const updPC=()=>{$('#pCount').textContent=myProv.length?'('+myProv.length+' seçili)':''};
 
-function renderPresets(){$('#presets').innerHTML=PRESETS.map(p=>`<button class="chip ${S.preset===p.id?'on':''}" data-pr="${p.id}">${esc(p.n)}</button>`).join('')}
+function renderThemes(){$('#themes').innerHTML=THEMES.map(t=>`<button class="chip th ${S.theme===t.id?'on':''}" data-th="${t.id}">${esc(t.n)}</button>`).join('')}
+function renderPresets(){renderThemes();$('#presets').innerHTML=PRESETS.map(p=>`<button class="chip ${S.preset===p.id?'on':''}" data-pr="${p.id}">${esc(p.n)}</button>`).join('')}
 function syncUI(){
   document.querySelectorAll('#typeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.type));
   for(const id of['sort','minR','maxRun','yFrom','yTo'])$('#'+id).value=S[id];
@@ -700,11 +737,18 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-close]')||e.target.id==='sheet'){$('#sheet').classList.remove('open');stack=[];if(dirty){dirty=false;checkNew();loadMine();if(cur==='liste')renderL();if(cur==='kesfet')loadK(true)}return}
 });
 $('#typeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.type=b.dataset.t;S.genres=[];saveF();syncUI();loadGenres();loadK(true)};
-$('#presets').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;S.preset=b.dataset.pr;S.genres=[];document.querySelectorAll('#genres .chip').forEach(c=>c.classList.remove('on'));updG();saveF();renderPresets();loadK(true)};
+$('#presets').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;S.preset=b.dataset.pr;S.genres=[];S.theme='';S.themeKw='';document.querySelectorAll('#genres .chip').forEach(c=>c.classList.remove('on'));updG();saveF();renderPresets();loadK(true)};
 const updG=()=>{$('#gCount').textContent=S.genres.length?'('+S.genres.length+' seçili)':'';document.querySelectorAll('#gMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===S.gMode));$('#gMode').classList.toggle('hide',S.genres.length<2)};
 $('#genres').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const g=b.dataset.g;
   S.genres=S.genres.includes(g)?S.genres.filter(x=>x!==g):[...S.genres,g];b.classList.toggle('on');
   if(S.genres.length)S.preset='all';updG();saveF();renderPresets();loadK(true)};
+$('#themes').onclick=async e=>{const b=e.target.closest('.chip');if(!b)return;
+  if(S.theme===b.dataset.th){S.theme='';S.themeKw='';saveF();renderPresets();loadK(true);return}
+  const th=THEMES.find(t=>t.id===b.dataset.th);S.theme=th.id;S.preset='all';renderPresets();
+  $('#kCards').innerHTML='<p class="msg">Tema hazırlanıyor…</p>';
+  const ids=await themeKw(th);if(S.theme!==th.id)return;
+  if(!ids.length){$('#kCards').innerHTML='<p class="msg">Bu tema şu an yüklenemedi.</p>';return}
+  S.themeKw=ids.join('|');saveF();loadK(true)};
 $('#gMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.gMode=b.dataset.m;updG();saveF();loadK(true)};
 for(const id of['sort','minR','maxRun'])$('#'+id).onchange=e=>{S[id]=e.target.value;saveF();loadK(true)};
 for(const id of['yFrom','yTo'])$('#'+id).onchange=e=>{const v=e.target.value.trim();S[id]=/^\d{4}$/.test(v)?v:'';e.target.value=S[id];saveF();loadK(true)};
